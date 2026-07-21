@@ -50,8 +50,14 @@ for SPARSITY in 0.7; do
         hydra.run.dir=/data/users2/maftab1/multimodal-subnetworks/slurm_scripts/hydra_runs \
         paths.logdir=/data/users2/maftab1/multimodal-subnetworks/slurm_scripts/logs \
         experiment.numvolumes=4 \
-        experiment.prefetches=16 \
-        experiment.num_workers=20 \
+        experiment.train_num_workers=18 \
+        experiment.train_prefetches=2 \
+        experiment.train_prefetch_factor=4 \
+        experiment.train_persistent_workers=True \
+        experiment.eval_num_workers=12 \
+        experiment.eval_prefetches=2 \
+        experiment.eval_prefetch_factor=4 \
+        experiment.eval_persistent_workers=True \
         model.snip_batch_size=10 \
         experiment.cv_folds=5 \
         experiment.epochs=10
