@@ -8,7 +8,7 @@
 #SBATCH --gres=gpu:A100:1
 #SBATCH -J fbirn_m_gn
 #SBATCH -D /data/users2/maftab1/multimodal-subnetworks
-#SBATCH -o /data/users2/maftab1/multimodal-subnetworks/slurm_scripts/out_fbirn_multimodal_%A_groupnorm_allSubj_sparsity7_10epochs.out
+#SBATCH -o /data/users2/maftab1/multimodal-subnetworks/_out/fbirn_multimodal_%A_groupnorm_allSubj_sparsity7_10epochs.out
 #SBATCH -A psy53c17
 sleep 10s
 echo "Running on host: $HOSTNAME" >&2

@@ -7,7 +7,7 @@
 #SBATCH -t 1800
 #SBATCH --gres=gpu:A100:1
 #SBATCH -J ukbm_infer_gn
-#SBATCH -o /data/users2/maftab1/multimodal-subnetworks/slurm_scripts/out_infer_%A.out
+#SBATCH -o /data/users2/maftab1/multimodal-subnetworks/_out/infer_%A.out
 #SBATCH -A psy53c17
 
 sleep 10s
