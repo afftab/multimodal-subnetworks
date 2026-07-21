@@ -19,7 +19,7 @@ import torch
 from torch.optim.lr_scheduler import OneCycleLR
 from torch.utils.data import DataLoader
 from sklearn.model_selection import StratifiedKFold, train_test_split
-from resnet import ResNet3D
+from resnet import ResNet3D, MultimodalBatchNorm3d
 
 from mindfultensors.mongoloader import MongoClient
 from mindfultensors.utils import DBBatchSampler
@@ -80,7 +80,7 @@ class CustomRunner(dl.Runner):
         wandb_team: str,
         db_fields: tuple,
         meta_fields: tuple,
-        groupnorm=False,
+        norm_type="batchnorm",   # "batchnorm" | "groupnorm" | "modalbatchnorm"
         prefetches=8,
         num_workers=6,
         prefetch_factor=2,
@@ -140,7 +140,7 @@ class CustomRunner(dl.Runner):
         self.collate = None
         self.bit16 = lowprecision
         self.index_id = indexid
-        self.groupnorm = groupnorm
+        self.norm_type = norm_type
         self.loss_weight = lossweight
         self.wandb_team = wandb_team
         self.maxshape = maxshape
@@ -463,7 +463,8 @@ class CustomRunner(dl.Runner):
         model = ResNet3D(
             in_channels=1,
             n_classes=self.n_classes,
-            channels=self.n_channels
+            channels=self.n_channels,
+            norm_type=self.norm_type,
         )
 
         if model_init_seed is not None:
@@ -593,6 +594,18 @@ class CustomRunner(dl.Runner):
 
         super().on_loader_end(runner)
 
+    def _set_modalities_if_needed(self, modality) -> None:
+        """Propagate modality IDs to MultimodalBatchNorm3d layers before forward.
+
+        Only acts when norm_type == "modalbatchnorm" and modality is not None.
+        Works whether the model is a bare ResNet3D or wrapped in
+        MultiMaskSNIPWrapper (iterates self.model.modules() in both cases).
+        """
+        if modality is not None and self.norm_type == "modalbatchnorm":
+            for module in self.model.modules():
+                if isinstance(module, MultimodalBatchNorm3d):
+                    module.set_modalities(modality)
+
     # model train/valid step
     def handle_batch(self, batch):
         if self.multimodal:
@@ -604,6 +617,7 @@ class CustomRunner(dl.Runner):
         if self.model.training:
             if self.bit16:
                 with torch.amp.autocast(device_type="cuda", dtype=torch.float16):
+                    self._set_modalities_if_needed(modality)
                     y_hat = self.model.forward(sample) if not self.masked else self.model.forward(sample, modality)
                     loss = self.criterion(y_hat, label.float())
                 scaler.scale(loss).backward()
@@ -612,6 +626,7 @@ class CustomRunner(dl.Runner):
                 scaler.update()
                 self.optimizer.zero_grad()
             else:
+                self._set_modalities_if_needed(modality)
                 y_hat = self.model.forward(sample) if not self.masked else self.model.forward(sample, modality)
                 loss = self.criterion(y_hat, label.float())
                 loss.backward()
@@ -620,6 +635,7 @@ class CustomRunner(dl.Runner):
                 self.optimizer.zero_grad()
         else:
             with torch.no_grad():
+                self._set_modalities_if_needed(modality)
                 y_hat = self.model.forward(sample) if not self.masked else self.model.forward(sample, modality)
                 loss = self.criterion(y_hat, label.float())
 
@@ -650,7 +666,11 @@ def main(cfg: DictConfig):
     # config_file = cfg.model.config_file
     optimize_inline = cfg.model.optimize_inline
     model_channels = cfg.model.model_channels
-    use_groupnorm = cfg.model.use_groupnorm
+    # norm_type is the new key; fall back to use_groupnorm for old configs
+    norm_type = cfg.model.get(
+        "norm_type",
+        "groupnorm" if cfg.model.get("use_groupnorm", False) else "batchnorm"
+    )
     model_path = cfg.paths.model if cfg.paths.loadcheckpoint else ""
     db_host = cfg.mongo.host_slurm if os.environ.get("SLURM_JOB_ID") else cfg.mongo.host
 
@@ -758,7 +778,7 @@ def main(cfg: DictConfig):
             rmsprop_lr=rmsprop_lr,
             num_subcubes=numcubes,
             num_volumes=numvolumes,
-            groupnorm=use_groupnorm,
+            norm_type=norm_type,
             client_creator=client_creator,
             off_brain_weight=weights,
             prefetches=prefetches,
