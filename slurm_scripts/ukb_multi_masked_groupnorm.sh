@@ -21,8 +21,7 @@ echo "Conda environment: $CONDA_DEFAULT_ENV"
 export HYDRA_FULL_ERROR=1
 export PYTHONFAULTHANDLER=1
 export PYTORCH_ALLOC_CONF=expandable_segments:True
-
-export WANDB_MODE=disabled
+export WANDB_X_STATS_SAMPLING_INTERVAL=2
 
 export HYDRA_RUN_DIR=/data/users2/maftab1/multimodal-subnetworks/slurm_scripts/hydra_runs
 mkdir -p $HYDRA_RUN_DIR
@@ -49,7 +48,7 @@ for SPARSITY in 0.7; do
         model.sparsity=${SPARSITY} \
         hydra.run.dir=/data/users2/maftab1/multimodal-subnetworks/slurm_scripts/hydra_runs \
         paths.logdir=/data/users2/maftab1/multimodal-subnetworks/slurm_scripts/logs \
-        experiment.numvolumes=4 \
+        experiment.numvolumes=8 \
         experiment.train_num_workers=18 \
         experiment.train_prefetches=2 \
         experiment.train_prefetch_factor=4 \
