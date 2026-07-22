@@ -15,7 +15,7 @@ echo "Running on host: $HOSTNAME" >&2
 echo "Job ID: $SLURM_JOB_ID" >&2
 echo "TMPDIR is: $TMPDIR" >&2
 export TMPDIR=/tmp
-source /data/users2/jwardell1/miniconda3/bin/activate mmsn312
+source /data/users2/maftab1/miniconda3/bin/activate fbirn-test
 echo "Using python from: $(which python)"
 echo "Conda environment: $CONDA_DEFAULT_ENV"
 export HYDRA_FULL_ERROR=1
@@ -48,7 +48,7 @@ for SPARSITY in 0.7; do
         model.sparsity=${SPARSITY} \
         hydra.run.dir=/data/users2/maftab1/multimodal-subnetworks/slurm_scripts/hydra_runs \
         paths.logdir=/data/users2/maftab1/multimodal-subnetworks/slurm_scripts/logs \
-        experiment.numvolumes=8 \
+        experiment.numvolumes=6 \
         experiment.train_num_workers=18 \
         experiment.train_prefetches=2 \
         experiment.train_prefetch_factor=4 \
