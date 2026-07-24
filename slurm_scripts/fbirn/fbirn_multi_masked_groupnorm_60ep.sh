@@ -2,7 +2,7 @@
 #SBATCH -N 1
 #SBATCH -n 1
 #SBATCH -c 24
-#SBATCH --mem=120g
+#SBATCH --mem=200g
 #SBATCH -p qTRDGPUH
 #SBATCH -t 7200
 #SBATCH --gres=gpu:A100:1

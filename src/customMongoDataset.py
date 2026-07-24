@@ -1,6 +1,24 @@
 from mindfultensors.mongoloader import MongoDataset
 import torch
+import time
+from pymongo.errors import ServerSelectionTimeoutError, AutoReconnect
 from mindfultensors.utils import unit_interval_normalize
+
+
+def _retry_mongo(fn, retries=5, base_delay=2):
+    """Retry a Mongo query on transient connection failures (e.g. a
+    long-lived idle connection getting dropped mid-training-run) with
+    exponential backoff, instead of letting a multi-hour job die on it.
+    """
+    for attempt in range(retries):
+        try:
+            return fn()
+        except (ServerSelectionTimeoutError, AutoReconnect) as e:
+            if attempt == retries - 1:
+                raise
+            wait = base_delay * (2 ** attempt)
+            print(f"[WARN] Mongo query failed (attempt {attempt + 1}/{retries}): {e}. Retrying in {wait}s...")
+            time.sleep(wait)
 
 class CustomMongoDataset(MongoDataset):
     """
@@ -25,7 +43,7 @@ class CustomMongoDataset(MongoDataset):
     def __getitem__(self, batch):
         # Fetch all samples for ids in the batch and where 'kind' is either
         # data or label as specified by the sample parameter
-        samples = list(
+        samples = _retry_mongo(lambda: list(
             self.collection["bin"].find(
                 {
                     self.id: {"$in": [self.indices[_] for _ in batch]},
@@ -33,18 +51,18 @@ class CustomMongoDataset(MongoDataset):
                 },
                 self.fields,
             )
-        )
+        ))
 
         # Batch metadata query: fetch all metadata for the batch at once (not N queries)
         batch_ids = [self.indices[_] for _ in batch]
-        all_meta = list(
+        all_meta = _retry_mongo(lambda: list(
             self.collection["meta"].find(
                 {
                     self.id: {"$in": batch_ids},
                 },
                 self.meta_sample + (self.id,),
             )
-        )
+        ))
         # Create mapping from ID to metadata for fast lookup
         meta_lookup = {meta[self.id]: meta for meta in all_meta}
 
@@ -104,15 +122,15 @@ class MultimodalMongoDataset(MongoDataset):
         # data or label as specified by the sample parameter
         
         # 1. Fetch binary data in one batch
-        samples = list(
+        samples = _retry_mongo(lambda: list(
             self.collection["bin"].find(
                 {
                     self.id: {"$in": [self.indices[_] for _ in batch]},
-                    "kind": {"$in": self.sample}, # .bin contains 3D kinds like 'smri', 'falff', 'dwi'. 
+                    "kind": {"$in": self.sample}, # .bin contains 3D kinds like 'smri', 'falff', 'dwi'.
                 },
                 self.fields,
             )
-        )
+        ))
 
         # Pre-group chunks by (id, kind) for O(N) access instead of O(N^2) filtering
         chunks_by_id_kind = {}
@@ -124,14 +142,14 @@ class MultimodalMongoDataset(MongoDataset):
 
         # 2. Batch metadata query: fetch all metadata for the batch at once
         batch_ids = [self.indices[_] for _ in batch]
-        all_meta = list(
+        all_meta = _retry_mongo(lambda: list(
             self.collection["meta"].find(
                 {
                     self.id: {"$in": batch_ids},
                 },
                 self.meta_sample + ("modalities", self.id),
             )
-        )
+        ))
         # Create mapping from ID to metadata for fast lookup
         meta_lookup = {meta[self.id]: meta for meta in all_meta}
 
